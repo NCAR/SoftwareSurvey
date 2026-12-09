@@ -58,17 +58,13 @@ jobs:
           git pull --rebase
           git push
 
-  deploy:
+  build:
     needs: collect
     # Run after a successful collect, or on a push (collect is skipped then).
     if: ${{ !cancelled() && (needs.collect.result == 'success' || github.event_name == 'push') }}
     runs-on: ubuntu-latest
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,5 +91,16 @@ jobs:
         with:
           path: dist
 
+  deploy:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
