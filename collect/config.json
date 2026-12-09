@@ -1,0 +1,43 @@
+{
+  "active_window_days": 730,
+  "language_share_threshold": 0.05,
+  "workers": 12,
+  "orgs": [
+    { "login": "NCAR", "group": "NCAR labs" },
+    { "login": "ncar-xdev", "group": "NCAR labs" },
+    { "login": "ncareol", "group": "NCAR labs" },
+    { "login": "nsf-lrose", "group": "NCAR labs" },
+    { "login": "ncar-hackathons", "group": "NCAR labs" },
+    { "login": "MPAS-Dev", "group": "Models and frameworks" },
+    { "login": "wrf-model", "group": "Models and frameworks" },
+    { "login": "ESCOMP", "group": "Models and frameworks" },
+    { "login": "ESMCI", "group": "Models and frameworks" },
+    { "login": "CESM-Development", "group": "Models and frameworks" },
+    { "login": "esmf-org", "group": "Models and frameworks" },
+    { "login": "dtcenter", "group": "Models and frameworks" },
+    { "login": "UXARRAY", "group": "Models and frameworks" },
+    { "login": "Unidata", "group": "UCAR Community Programs" },
+    { "login": "UCAR-COMET", "group": "UCAR Community Programs" },
+    { "login": "ProjectPythia", "group": "UCAR Community Programs" },
+    { "login": "UCAR-SEA", "group": "UCAR Community Programs" },
+    { "login": "JCSDA", "group": "UCAR-hosted partners" }
+  ],
+  "extra_repos": [
+    { "full_name": "intake/intake-esm", "group": "Models and frameworks" }
+  ],
+  "manifests": [
+    "CMakeLists.txt",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
+    "environment.yml",
+    "environment.yaml",
+    "package.json",
+    "Cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "Project.toml",
+    "DESCRIPTION"
+  ]
+}
