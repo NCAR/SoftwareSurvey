@@ -1,6 +1,5 @@
 {
   "active_window_days": 730,
-  "language_share_threshold": 0.05,
   "workers": 12,
   "orgs": [
     { "login": "NCAR", "group": "NCAR labs" },
@@ -24,6 +23,17 @@
   ],
   "extra_repos": [
     { "full_name": "intake/intake-esm", "group": "Models and frameworks" }
+  ],
+  "marker_files": [
+    "Dockerfile*",
+    "Containerfile*",
+    "*.dockerfile",
+    "*.containerfile",
+    "docker-compose*.yml",
+    "docker-compose*.yaml",
+    "compose.yml",
+    "compose.yaml",
+    "Chart.yaml"
   ],
   "manifests": [
     "CMakeLists.txt",

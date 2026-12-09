@@ -4,12 +4,11 @@ import { fmt, fmtBytes, fmtDate, href, languageColor, seriesColor } from "../uti
 
 export function Overview({ s }: { s: Survey }) {
   const { meta, languages, trends, tools } = s;
-  const pct = Math.round(meta.languageShareThreshold * 100);
   const dates = trends.snapshots.map((x) => x.date);
   const topLangs = languages.slice(0, 6).map((l) => l.name);
   const topPackages = s.dependencies
     .filter((e) => ["pypi", "conda", "npm", "cmake"].includes(e.id))
-    .flatMap((e) => e.direct.slice(0, 40).map((d) => ({ ...d, eco: e.label })))
+    .flatMap((e) => e.direct.map((d) => ({ ...d, eco: e.label })))
     .sort((a, b) => b.count - a.count);
 
   return (
@@ -33,7 +32,7 @@ export function Overview({ s }: { s: Survey }) {
           />
           <LineChart
             title="Top languages over time"
-            subtitle={`Active repos where the language is at least ${pct}% of the code`}
+            subtitle="Active repos that contain the language"
             dates={dates}
             series={topLangs.map((l) => ({ name: l, color: languageColor(l), values: trends.languages[l] ?? [] }))}
           />
@@ -47,7 +46,7 @@ export function Overview({ s }: { s: Survey }) {
       <section className="grid-2">
         <BarList
           title="Languages"
-          subtitle={`Active repos where the language is at least ${pct}% of the code`}
+          subtitle="Active repos that contain the language"
           items={languages.map((l) => ({
             label: l.name,
             value: l.repoCount,
@@ -68,7 +67,7 @@ export function Overview({ s }: { s: Survey }) {
         />
         <BarList
           title="Most used packages"
-          subtitle="Direct dependencies in root manifests (PyPI, conda, npm, CMake)"
+          subtitle="Direct dependencies in manifests (PyPI, conda, npm, CMake)"
           items={dedupe(topPackages).map((d) => ({
             label: d.name,
             value: d.count,

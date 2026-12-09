@@ -6,6 +6,7 @@ trend charts.
 """
 
 import argparse
+import fnmatch
 import json
 import os
 import sqlite3
@@ -43,8 +44,12 @@ TOOL_RULES = [
     ("pre-commit", "CI and quality", lambda n: ".pre-commit-config.yaml" in n),
     ("tox / nox", "CI and quality", lambda n: {"tox.ini", "noxfile.py"} & n),
     ("Codecov", "CI and quality", lambda n: {"codecov.yml", ".codecov.yml"} & n),
-    ("Docker", "Containers and cloud", lambda n: any(x == "dockerfile" or x.startswith("dockerfile.") for x in n)),
-    ("Docker Compose", "Containers and cloud", lambda n: {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"} & n),
+    ("Docker", "Containers and cloud", lambda n: any(
+        fnmatch.fnmatchcase(x, p) for x in n
+        for p in ("dockerfile*", "containerfile*", "*.dockerfile", "*.containerfile"))),
+    ("Docker Compose", "Containers and cloud", lambda n: any(
+        fnmatch.fnmatchcase(x, p) for x in n
+        for p in ("docker-compose*.yml", "docker-compose*.yaml", "compose.yml", "compose.yaml"))),
     ("Helm", "Containers and cloud", lambda n: {"helm", "chart.yaml", "charts"} & n),
     ("Binder", "Containers and cloud", lambda n: "binder" in n),
     ("Sphinx / Read the Docs", "Documentation", lambda n: {".readthedocs.yaml", ".readthedocs.yml"} & n),
@@ -116,7 +121,6 @@ def main():
     latest = snaps[-1]
     sid = latest["id"]
     config = json.loads(latest["config"])
-    threshold = config.get("language_share_threshold", 0.05)
 
     # ---- projects -------------------------------------------------------
     shares, raw_bytes = language_shares(db.execute(
@@ -124,6 +128,9 @@ def main():
     root_files = defaultdict(set)
     for fn, path in db.execute("SELECT full_name, path FROM repo_root_files WHERE snapshot_id = ?", (sid,)):
         root_files[fn].add(path.lower())
+    # Marker files (for example Dockerfile*) count in any folder: add their base names.
+    for fn, path in db.execute("SELECT full_name, path FROM repo_marker_files WHERE snapshot_id = ?", (sid,)):
+        root_files[fn].add(path.rsplit("/", 1)[-1].lower())
     tools_by_repo = {fn: [t for t, _, rule in TOOL_RULES if rule(names)] for fn, names in root_files.items()}
 
     direct = defaultdict(lambda: defaultdict(set))
@@ -158,7 +165,7 @@ def main():
             "active": bool(r["active"]),
             "detailed": bool(r["detailed"]),
             "language": r["primary_language"],
-            "languages": [[k, round(v, 4)] for k, v in shares.get(fn, [])[:8]],
+            "languages": [[k, round(v, 4)] for k, v in shares.get(fn, [])],
             "topics": json.loads(r["topics"] or "[]"),
             "tools": tools_by_repo.get(fn, []),
             "deps": {eco: sorted(names) for eco, names in direct.get(fn, {}).items()},
@@ -175,8 +182,8 @@ def main():
             continue
         for k, v in langs.items():
             lang[k]["bytes"] += v
-        for k, share in shares[fn]:
-            if share >= threshold:
+        for k, b in langs.items():
+            if b > 0:
                 lang[k]["repos"].append(fn)
         if shares[fn]:
             lang[shares[fn][0][0]]["primary"] += 1
@@ -207,8 +214,8 @@ def main():
             "label": ECOSYSTEM_LABELS.get(eco, eco),
             "directDistinct": len(d),
             "graphDistinct": len(eco_graph[eco]),
-            "direct": [{"name": n, "count": len(rs), "repos": sorted(rs)} for n, rs in d[:400]],
-            "graph": [{"name": n, "count": c} for n, c in eco_graph[eco].most_common(200)],
+            "direct": [{"name": n, "count": len(rs), "repos": sorted(rs)} for n, rs in d],
+            "graph": [{"name": n, "count": c} for n, c in eco_graph[eco].most_common()],
         })
     write(args.out, "dependencies.json", ecosystems)
 
@@ -234,7 +241,7 @@ def main():
             "SELECT full_name FROM repo_snapshots WHERE snapshot_id = ? AND active = 1", (k,))}
         sh, _ = language_shares(db.execute(
             "SELECT full_name, language, bytes FROM repo_languages WHERE snapshot_id = ?", (k,)).fetchall())
-        counts = Counter(l for fn, ls in sh.items() if fn in act for l, v in ls if v >= threshold)
+        counts = Counter(l for fn, ls in sh.items() if fn in act for l, v in ls if v > 0)
         for l, c in counts.items():
             lang_series[l][k] = c
         for org, c in db.execute(
@@ -271,7 +278,6 @@ def main():
         "exportedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "snapshot": {"id": sid, "date": latest["started_at"], "activeSince": latest["active_since"]},
         "snapshotCount": len(snaps),
-        "languageShareThreshold": threshold,
         "groups": groups,
         "orgs": sorted(orgs, key=lambda o: (groups.index(o["group"]) if o["group"] in groups else 99, -o["active"])),
         "counts": {

@@ -75,7 +75,16 @@ CREATE TABLE IF NOT EXISTS repo_root_files (
     PRIMARY KEY (snapshot_id, full_name, path)
 );
 
--- direct = 1: declared in a root manifest (source = the manifest file name).
+-- Files in any folder whose name matches a pattern in config "marker_files"
+-- (for example Dockerfile*). The export uses them to find tools.
+CREATE TABLE IF NOT EXISTS repo_marker_files (
+    snapshot_id     INTEGER NOT NULL,
+    full_name       TEXT NOT NULL,
+    path            TEXT NOT NULL,
+    PRIMARY KEY (snapshot_id, full_name, path)
+);
+
+-- direct = 1: declared in a manifest file (source = the path of the manifest in the repo).
 -- direct = 0: from the GitHub dependency graph SBOM (can be transitive).
 CREATE TABLE IF NOT EXISTS repo_dependencies (
     snapshot_id     INTEGER NOT NULL,

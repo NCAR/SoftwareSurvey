@@ -22,7 +22,7 @@ export function Dependencies({ s }: { s: Survey }) {
         ))}
       </nav>
       <p className="muted">
-        <strong>Direct</strong> dependencies come from manifests at the repository root ({manifestHint(eco.id)}).{" "}
+        <strong>Direct</strong> dependencies come from manifests in any folder of the repository ({manifestHint(eco.id)}).{" "}
         <strong>Dependency graph</strong> counts come from the GitHub SBOM and include transitive packages.
       </p>
       <section className="grid-2">
@@ -95,6 +95,6 @@ function manifestHint(eco: string): string {
       nuget: "*.csproj",
       cran: "DESCRIPTION",
       julia: "Project.toml",
-    }[eco] ?? "no root manifest; graph only"
+    }[eco] ?? "no manifest parser; graph only"
   );
 }

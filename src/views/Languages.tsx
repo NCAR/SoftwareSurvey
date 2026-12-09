@@ -8,7 +8,6 @@ type Key = "repoCount" | "primary" | "bytes" | "name";
 
 export function Languages({ s }: { s: Survey }) {
   const [sort, setSort] = useState<Key>("repoCount");
-  const pct = Math.round(s.meta.languageShareThreshold * 100);
   const totalBytes = s.languages.reduce((a, l) => a + l.bytes, 0) || 1;
   const maxRepos = Math.max(1, ...s.languages.map((l) => l.repoCount));
   const rows = [...s.languages].sort((a, b) =>
@@ -24,8 +23,8 @@ export function Languages({ s }: { s: Survey }) {
   return (
     <section className="panel">
       <p className="muted">
-        Counts use active repositories. A repository counts for a language when that language is at least {pct}% of its
-        code. Byte counts come from GitHub Linguist.
+        Counts use active repositories. A repository counts for a language when GitHub Linguist reports any code in that
+        language.
       </p>
       <div className="table-scroll">
         <table className="data languages">

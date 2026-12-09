@@ -51,8 +51,8 @@ export function Tools({ s }: { s: Survey }) {
   return (
     <>
       <p className="muted">
-        The collector detects tools from the files and folders at the root of each active repository. A tool in a subfolder
-        does not count.
+        The collector detects tools from file names. Docker, Compose and Helm files count in any folder. The other tools count
+        only at the root of the repository.
       </p>
       <section className="grid-2">
         {cats.map((c) => (

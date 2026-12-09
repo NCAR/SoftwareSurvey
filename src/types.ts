@@ -73,7 +73,6 @@ export interface Meta {
   exportedAt: string;
   snapshot: { id: number; date: string; activeSince: string };
   snapshotCount: number;
-  languageShareThreshold: number;
   groups: string[];
   orgs: Org[];
   counts: { repos: number; active: number; detailed: number; languages: number; packages: number };

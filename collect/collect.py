@@ -11,6 +11,7 @@ Examples:
 """
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -55,14 +56,43 @@ def parse_purl(purl):
     return eco, name
 
 
-def collect_details(gh, repo, manifest_names):
-    """Fetch languages, root files, SBOM and manifests for one repo."""
+TREE_TYPES = {"blob": "file", "tree": "dir", "commit": "submodule"}
+
+# Manifest downloads use raw.githubusercontent.com (no REST quota). A separate
+# pool keeps them from blocking the per-repo workers.
+FILE_POOL = ThreadPoolExecutor(32)
+
+
+def list_tree(gh, fn, sha, prefix=""):
+    """Return [(path, type)] for every entry in the tree, at any depth.
+
+    GitHub truncates a recursive tree above about 100,000 entries. Then this
+    function lists the top level and reads each subtree on its own.
+    """
+    t = gh.get(f"repos/{fn}/git/trees/{urllib.parse.quote(sha, safe='')}?recursive=1")
+    if not t:
+        return []
+    if not t.get("truncated"):
+        return [(prefix + e["path"], e["type"]) for e in t["tree"]]
+    top = gh.get(f"repos/{fn}/git/trees/{t['sha']}") or {"tree": []}
+    out = []
+    for e in top["tree"]:
+        path = prefix + e["path"]
+        out.append((path, e["type"]))
+        if e["type"] == "tree":
+            out += list_tree(gh, fn, e["sha"], path + "/")
+    return out
+
+
+def collect_details(gh, repo, manifest_names, marker_patterns):
+    """Fetch languages, the file tree, the SBOM and every manifest for one repo."""
     fn, ref = repo["full_name"], repo.get("default_branch") or "HEAD"
     out = {"full_name": fn, "languages": gh.get(f"repos/{fn}/languages") or {}}
 
-    root = gh.get(f"repos/{fn}/contents/") or []
-    out["root"] = [(x["name"], x["type"]) for x in root] if isinstance(root, list) else []
-    names = {n for n, _ in out["root"]}
+    tree = list_tree(gh, fn, ref)
+    out["root"] = [(p, TREE_TYPES.get(t, t)) for p, t in tree if "/" not in p]
+    out["markers"] = [p for p, t in tree if t == "blob" and any(
+        fnmatch.fnmatchcase(p.rsplit("/", 1)[-1].lower(), pat) for pat in marker_patterns)]
 
     deps = set()
     sbom = gh.get(f"repos/{fn}/dependency-graph/sbom")
@@ -72,14 +102,19 @@ def collect_details(gh, repo, manifest_names):
             if parsed and not (parsed[0] == "github" and parsed[1] == fn.lower()):
                 deps.add((parsed[0], parsed[1], 0, "sbom"))
 
-    wanted = [n for n in names if n in manifest_names or n.endswith(".csproj")]
-    for name in wanted:
-        text = gh.raw(fn, ref, name)
-        parser = manifests.parser_for(name)
+    def base(path):
+        return path.rsplit("/", 1)[-1]
+
+    wanted = [p for p, t in tree
+              if t == "blob" and (base(p) in manifest_names or p.endswith(".csproj"))]
+    texts = FILE_POOL.map(lambda p: gh.raw(fn, ref, p), wanted)
+    for path, text in zip(wanted, texts):
+        parser = manifests.parser_for(base(path))
         if text and parser:
             for eco, dep in parser(text):
-                deps.add((eco, dep, 1, name))
+                deps.add((eco, dep, 1, path))
     out["deps"] = deps
+    out["manifests"] = len(wanted)
     return out
 
 
@@ -169,9 +204,10 @@ def main():
         print(f"collecting details for {len(detail_queue)} repos", file=sys.stderr)
 
         manifest_names = set(config["manifests"])
+        marker_patterns = [p.lower() for p in config.get("marker_files", [])]
         done = 0
         with ThreadPoolExecutor(config.get("workers", 12)) as pool:
-            futures = [pool.submit(collect_details, gh, r, manifest_names) for r in detail_queue]
+            futures = [pool.submit(collect_details, gh, r, manifest_names, marker_patterns) for r in detail_queue]
             for fut in as_completed(futures):
                 d = fut.result()
                 fn = d["full_name"]
@@ -179,6 +215,8 @@ def main():
                                [(snap, fn, k, v) for k, v in d["languages"].items()])
                 db.executemany("INSERT INTO repo_root_files VALUES (?, ?, ?, ?)",
                                [(snap, fn, n, t) for n, t in d["root"]])
+                db.executemany("INSERT OR IGNORE INTO repo_marker_files VALUES (?, ?, ?)",
+                               [(snap, fn, p) for p in d["markers"]])
                 db.executemany("INSERT OR IGNORE INTO repo_dependencies VALUES (?, ?, ?, ?, ?, ?)",
                                [(snap, fn, *dep) for dep in d["deps"]])
                 db.execute("UPDATE repo_snapshots SET detailed = 1 WHERE snapshot_id = ? AND full_name = ?",

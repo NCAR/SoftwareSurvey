@@ -24,14 +24,13 @@ export function Projects({ s }: { s: Survey }) {
     set({ ...current, ...p });
   };
 
-  const threshold = s.meta.languageShareThreshold;
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const out = s.projects.filter((p) => {
       if (!all && !p.active) return false;
       if (org && p.org !== org) return false;
       if (group && p.group !== group) return false;
-      if (lang && !p.languages.some(([l, v]) => l === lang && v >= threshold)) return false;
+      if (lang && !p.languages.some(([l]) => l === lang)) return false;
       if (tool && !p.tools.includes(tool)) return false;
       if (dep && !Object.values(p.deps).some((d) => d.includes(dep))) return false;
       if (needle) {
@@ -47,7 +46,7 @@ export function Projects({ s }: { s: Survey }) {
       name: (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
     };
     return out.sort(by[sort]);
-  }, [s.projects, q, org, group, lang, tool, dep, all, sort, threshold]);
+  }, [s.projects, q, org, group, lang, tool, dep, all, sort]);
 
   const orgs = s.meta.orgs.filter((o) => !group || o.group === group);
   const active = [org, group, lang, tool, dep].some(Boolean);
@@ -183,7 +182,7 @@ export function ProjectDetail({ s, id }: { s: Survey; id: string }) {
       <section className="panel">
         <h3>Direct dependencies</h3>
         {!p.detailed && <p className="muted">The collector does not read dependencies for inactive repos.</p>}
-        {p.detailed && ecosystems.length === 0 && <p className="muted">No root manifest lists dependencies.</p>}
+        {p.detailed && ecosystems.length === 0 && <p className="muted">No manifest in the repository lists dependencies.</p>}
         {ecosystems.map(([eco, names]) => (
           <div key={eco} className="dep-group">
             <h4>{label(eco)}</h4>

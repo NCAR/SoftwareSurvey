@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 API = "https://api.github.com/"
@@ -115,5 +116,6 @@ class GitHub:
 
     def raw(self, full_name, ref, path):
         """Read a file through raw.githubusercontent.com. It does not use the REST quota."""
-        data = self._request(f"{RAW}{full_name}/{ref}/{path}", "*/*")
+        quoted = urllib.parse.quote(path, safe="/")
+        data = self._request(f"{RAW}{full_name}/{urllib.parse.quote(ref, safe='')}/{quoted}", "*/*")
         return data.decode("utf-8", "replace") if data else None

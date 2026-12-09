@@ -9,7 +9,6 @@ import json
 import re
 
 _REQ = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._\-]*)")
-_QUOTED = re.compile(r"[\"']\s*([A-Za-z0-9][A-Za-z0-9._\-]*)")
 
 
 def _py(name):
@@ -28,14 +27,50 @@ def requirements(text):
     return out
 
 
+def _arrays(text, key):
+    """Yield the body of each `key = [ ... ]` list. Strings, comments and nested brackets are handled."""
+    for m in re.finditer(key + r"\s*=\s*\[", text):
+        i, depth, quote = m.end(), 1, None
+        while i < len(text) and depth:
+            c = text[i]
+            if quote:
+                if c == "\\":
+                    i += 1
+                elif c == quote:
+                    quote = None
+            elif c in "\"'":
+                quote = c
+            elif c == "#":
+                while i < len(text) and text[i] != "\n":
+                    i += 1
+            elif c == "[":
+                depth += 1
+            elif c == "]":
+                depth -= 1
+            i += 1
+        yield text[m.end(): i - 1]
+
+
+def _requirement_names(array_body):
+    """Each string literal is one requirement, for example "pkg[extra]>=1; marker". Take its name."""
+    out = set()
+    for dq, sq in re.findall(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'', array_body):
+        m = _REQ.match(dq or sq)
+        if m:
+            out.add(("pypi", _py(m.group(1))))
+    return out
+
+
 def pyproject(text):
     out = set()
-    # PEP 621: dependencies = [...] and [project.optional-dependencies] lists.
-    for block in re.findall(r"(?m)^\s*[\w\-]*dependencies\s*=\s*\[(.*?)\]", text, re.S):
-        out |= {("pypi", _py(n)) for n in _QUOTED.findall(block)}
-    for section in re.findall(r"(?ms)^\[project\.optional-dependencies\](.*?)(?=^\[|\Z)", text):
-        for block in re.findall(r"=\s*\[(.*?)\]", section, re.S):
-            out |= {("pypi", _py(n)) for n in _QUOTED.findall(block)}
+    # PEP 621 / PEP 735: dependencies = [...], requires = [...], and the lists in
+    # [project.optional-dependencies] and [dependency-groups].
+    for key in (r"(?m)^\s*dependencies", r"(?m)^\s*requires"):
+        for body in _arrays(text, key):
+            out |= _requirement_names(body)
+    for section in re.findall(r"(?ms)^\[(?:project\.optional-dependencies|dependency-groups)\](.*?)(?=^\[|\Z)", text):
+        for body in _arrays(section, r"(?m)^\s*[\"']?[\w.\-]+[\"']?"):
+            out |= _requirement_names(body)
     # Poetry: [tool.poetry.dependencies] name = "version"
     for section in re.findall(r"(?ms)^\[tool\.poetry\.(?:group\.\w+\.)?dependencies\](.*?)(?=^\[|\Z)", text):
         for n in re.findall(r"(?m)^\s*([A-Za-z0-9][A-Za-z0-9._\-]*)\s*=", section):
@@ -46,9 +81,9 @@ def pyproject(text):
 
 def setup_py(text):
     out = set()
-    for key in ("install_requires", "requires", "setup_requires"):
-        for block in re.findall(key + r"\s*=\s*\[(.*?)\]", text, re.S):
-            out |= {("pypi", _py(n)) for n in _QUOTED.findall(block)}
+    for key in ("install_requires", "setup_requires", "tests_require"):
+        for body in _arrays(text, key):
+            out |= _requirement_names(body)
     return out
 
 
@@ -96,6 +131,8 @@ def package_json(text):
 
 def cmake(text):
     out = set()
+    text = re.sub(r"#\[(=*)\[.*?\]\1\]", "", text, flags=re.S)  # bracket comments
+    text = re.sub(r"(?m)#.*$", "", text)  # line comments
     for name in re.findall(r"(?i)find_package\s*\(\s*([A-Za-z0-9_\-]+)", text):
         out.add(("cmake", name.lower()))
     for name in re.findall(r"(?i)FetchContent_Declare\s*\(\s*([A-Za-z0-9_\-]+)", text):
