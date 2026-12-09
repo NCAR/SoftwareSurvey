@@ -2,7 +2,11 @@ name: Survey
 
 on:
   schedule:
-    - cron: "0 6 1 * *" # 06:00 UTC on the first day of each month
+    # 06:00 UTC on the first day of each quarter: collect a snapshot.
+    - cron: "0 6 1 1,4,7,10 *"
+    # 06:00 UTC on the first day of the other months: keep the schedule enabled.
+    # GitHub disables scheduled workflows after 60 days with no repository activity.
+    - cron: "0 6 1 2,3,5,6,8,9,11,12 *"
   workflow_dispatch: # run it by hand from the Actions tab
   push:
     branches: [main]
@@ -13,9 +17,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  keepalive:
+    if: github.event.schedule == '0 6 1 2,3,5,6,8,9,11,12 *'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Enable the workflow again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/survey.yml/enable"
+
   collect:
-    # Only the monthly schedule and a manual run collect a new snapshot.
-    if: github.event_name != 'push'
+    # Only the quarterly schedule and a manual run collect a new snapshot.
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 1 1,4,7,10 *'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions:
@@ -46,7 +61,7 @@ jobs:
   deploy:
     needs: collect
     # Run after a successful collect, or on a push (collect is skipped then).
-    if: ${{ !cancelled() && needs.collect.result != 'failure' }}
+    if: ${{ !cancelled() && (needs.collect.result == 'success' || github.event_name == 'push') }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

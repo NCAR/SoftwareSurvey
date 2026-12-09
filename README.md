@@ -35,8 +35,12 @@ npm run preview   # serve dist/
 ## Automatic updates
 
 `.github/workflows/survey.yml` collects a snapshot on the first day of each
-month and commits the database. Then it deploys the site to GitHub Pages. You
-can also start it from the Actions tab. A push to `main` deploys the site only.
+quarter (January, April, July, and October) and commits the database. Then it
+deploys the site to GitHub Pages. You can also start it from the Actions tab. A
+push to `main` deploys the site only.
+
+In the other months, the workflow only enables itself again. GitHub disables
+scheduled workflows after 60 days with no repository activity.
 
 An optional `SURVEY_TOKEN` secret (a personal access token) makes the
-monthly run faster.
+quarterly run faster.
